@@ -1,5 +1,5 @@
 {
-const VERSION = '1797961373';
+const VERSION = '1797962779';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -91,6 +91,7 @@ async function readClip(file) {
 function play(p) {
   audio(); hush(); const g = ctx.createGain(); g.connect(out); live.push(g); const t = ctx.currentTime + .06;
   if (p.sound === 'own' && p.clip) { const f = unpack(p.clip), b = ctx.createBuffer(1, f.length, RATE), s = ctx.createBufferSource(); b.copyToChannel(f, 0); s.buffer = b; s.connect(g); s.start(t); return }
+  g.gain.value = SOUNDS.level[p.sound] ?? 1;
   g.gain.value = SOUNDS.level[p.sound] ?? 1;
   (SOUNDS.list[p.sound] || SOUNDS.list.bells)[1](SOUNDS.kit(ctx, g), t);
 }
