@@ -1,12 +1,12 @@
 {
-const VERSION = '1797962779';
+const VERSION = '1797967662';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const MINS = [1, 2, 3, 5, 10, 15, 20, 30], KEY = 'picture-timer';
 
 /* ---------- settings ---------- */
-const set = { secs: 300, pic: 'steam', mode: 'pie', num: true, tick: false };
+const set = { secs: 300, pic: 'steam', mode: 'pie', num: true, tick: false, color: 'traffic', chime: true };
 try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch { }
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(set)) } catch { } };
 
@@ -44,15 +44,35 @@ function drawGallery() {
 
 /* ---------- the cover that goes away ---------- */
 const TILE = ['#e63b2b', '#2f6fde', '#12a59a', '#f28c1c', '#7d4fc4'], N = 5;
-function cover(el, mode, order) {
+const HUE = { green: '#2fa84f', yellow: '#ffd21f', red: '#e63b2b', orange: '#f57f17', blue: '#2f6fde', purple: '#7d4fc4', pink: '#ec5f9b', teal: '#12a59a' };
+const RAINBOW = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'];
+// Each choice: its name, and the colors the circle goes through in equal parts of the time
+const COLORS = {
+  traffic: ['Green, yellow, red', () => ['green', 'yellow', 'red']],
+  rainbow: ['Rainbow', () => RAINBOW],
+  wheel: ['Color wheel', () => RAINBOW],
+  surprise: ['Surprise colors', () => { const k = Object.keys(HUE); for (let i = k.length - 1; i; i--) { const j = Math.floor(Math.random() * (i + 1));[k[i], k[j]] = [k[j], k[i]] } return k.slice(0, 4 + Math.floor(Math.random() * 3)) }],
+  red: ['Just red', () => ['red']]
+};
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+const slice = (a, b, r = 300) => { const p = d => `${200 + r * Math.sin(d * 2 * Math.PI)} ${200 - r * Math.cos(d * 2 * Math.PI)}`; return `M200 200L${p(a)}A${r} ${r} 0 ${b - a > .5 ? 1 : 0} 1 ${p(b)}z` };
+function cover(el, mode, order, colors = ['red'], wheel = false, changed) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 400 400');
   if (mode === 'tiles') s.innerHTML = order.map((_, i) => `<rect class="tile" x="${i % N * 80 - .5}" y="${Math.floor(i / N) * 80 - .5}" width="81" height="81" fill="${TILE[(i + Math.floor(i / N) * 2) % 5]}"/>`).join('');
-  else s.innerHTML = `<clipPath id="w${el.id}"><path/></clipPath><g clip-path="url(#w${el.id})"><path fill="#e63b2b" d="M0 0h400v400H0z"/><g stroke="#ff8d7c" stroke-width="7" stroke-linecap="round">${Array.from({ length: 12 }, (_, i) => `<path d="M200 22v${i % 3 ? 16 : 32}" transform="rotate(${i * 30} 200 200)"/>`).join('')}</g></g><path class="hand" stroke="#fff" stroke-width="8" stroke-linecap="round" d="M200 200V12"/><circle cx="200" cy="200" r="13" fill="#fff"/>`;
+  else s.innerHTML = `<clipPath id="w${el.id}"><path/></clipPath><g clip-path="url(#w${el.id})"><path class="base" d="M0 0h400v400H0z"/><g style="transform-origin:200px 200px" class="splash"><circle cx="200" cy="200" r="300"/></g>${wheel ? colors.map((c, i) => `<path fill="${HUE[c]}" stroke="${HUE[c]}" d="${slice(i / colors.length, (i + 1) / colors.length)}"/>`).join('') : ''}<g class="ticks" stroke-width="7" stroke-linecap="round">${Array.from({ length: 12 }, (_, i) => `<path d="M200 22v${i % 3 ? 16 : 32}" transform="rotate(${i * 30} 200 200)"/>`).join('')}</g></g><g class="hand" stroke-linecap="round"><path stroke="#232846" stroke-width="15" d="M200 200V12"/><path stroke="#fff" stroke-width="8" d="M200 200V12"/></g><circle cx="200" cy="200" r="15" fill="#fff" stroke="#232846" stroke-width="4"/>`;
   el.append(s);
   const wedge = s.querySelector('clipPath path'), hand = s.querySelector('.hand'), tiles = [...s.querySelectorAll('.tile')];
+  const base = s.querySelector('.base'), splash = s.querySelector('.splash'), ticks = s.querySelector('.ticks'); let now = -1;
+  const turn = i => {
+    const was = now; now = i; const c = HUE[colors[i]];
+    base.setAttribute('fill', HUE[colors[was < 0 ? i : was]]); splash.setAttribute('fill', c); ticks.setAttribute('stroke', wheel || colors[i] !== 'yellow' ? '#ffffff90' : '#a8740099');
+    if (was >= 0 && !calm()) { if (!wheel) splash.animate([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' }); el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.05) rotate(1.5deg)' }, { transform: 'scale(.99) rotate(-1deg)' }, { transform: 'scale(1)' }], 600) }
+    changed?.(colors[i], i, was < 0);
+  };
   return f => {
     if (mode === 'tiles') { const gone = Math.min(order.length, Math.floor(f * order.length + 1e-6)); order.forEach((t, i) => tiles[t].classList.toggle('off', i < gone)); return }
     if (f >= 1) { s.style.display = 'none'; return }
+    const i = Math.min(colors.length - 1, Math.floor(Math.max(0, f) * colors.length + 1e-6)); if (i !== now) turn(i);
     const a = f * 2 * Math.PI, x = 200 + 300 * Math.sin(a), y = 200 - 300 * Math.cos(a);
     wedge.setAttribute('d', f <= 0 ? 'M-9 -9h418v418H-9z' : `M200 200L${x} ${y}A300 300 0 ${f < .5 ? 1 : 0} 1 200 -100z`);
     hand.setAttribute('transform', `rotate(${f * 360} 200 200)`);
@@ -69,7 +89,10 @@ function drawSetup() {
   document.querySelectorAll('[data-pic]').forEach(b => b.setAttribute('aria-pressed', b.dataset.pic === set.pic));
   const hidden = set.pic === '?';
   $('preview').innerHTML = hidden ? '' : art(find(set.pic));
-  cover($('preview'), set.mode, demo)(hidden ? 0 : .42);
+  const pick = COLORS[set.color] || COLORS.traffic;
+  cover($('preview'), set.mode, demo, set.color === 'surprise' ? ['pink'] : pick[1](), set.color === 'wheel')(hidden ? 0 : .3);
+  $('colors').hidden = $('oChime').hidden = set.mode === 'tiles'; $('oChime').setAttribute('aria-pressed', set.chime);
+  $('colors').innerHTML = Object.entries(COLORS).map(([k, v]) => { const c = k === 'surprise' ? ['pink', 'teal', 'orange', 'purple'] : v[1](), n = c.length; return `<button data-color="${k}" aria-pressed="${set.color === k}"><i style="background:conic-gradient(${c.map((h, i) => `${HUE[h]} ${i / n * 100}% ${(i + 1) / n * 100}%`).join()})"></i>${v[0]}</button>` }).join('');
 }
 
 /* ---------- sound ---------- */
@@ -92,9 +115,9 @@ function play(p) {
   audio(); hush(); const g = ctx.createGain(); g.connect(out); live.push(g); const t = ctx.currentTime + .06;
   if (p.sound === 'own' && p.clip) { const f = unpack(p.clip), b = ctx.createBuffer(1, f.length, RATE), s = ctx.createBufferSource(); b.copyToChannel(f, 0); s.buffer = b; s.connect(g); s.start(t); return }
   g.gain.value = SOUNDS.level[p.sound] ?? 1;
-  g.gain.value = SOUNDS.level[p.sound] ?? 1;
   (SOUNDS.list[p.sound] || SOUNDS.list.bells)[1](SOUNDS.kit(ctx, g), t);
 }
+const chime = i => { if (!ctx) return; const k = SOUNDS.kit(ctx, out), f = [523, 587, 659, 784, 880, 1047][i % 6], t = ctx.currentTime + .02; k.bell(t, f, .13, .8); k.bell(t + .13, f * 1.5, .13, 1) };
 const click = hi => { if (ctx) SOUNDS.kit(ctx, out).tone(ctx.currentTime + .01, .04, hi ? 1500 : 1100, .09, 'sine', .002, .03) };
 
 /* ---------- keep the screen on ---------- */
@@ -112,12 +135,13 @@ let run = null, paint, raf, shown;
 const left = () => run.pausedAt != null ? run.pausedAt : Math.max(0, run.end - Date.now());
 function open(r) {
   run = r; shown = null; $('setup').hidden = true; $('run').hidden = false; $('stage').className = 'stage';
-  $('stage').innerHTML = art(find(run.pic)); paint = cover($('stage'), run.mode, run.order);
+  $('stage').innerHTML = art(find(run.pic)); $('run').style.removeProperty('--c'); $('run').classList.toggle('tint', run.mode === 'pie');
+  paint = cover($('stage'), run.mode, run.order, run.colors, run.wheel, (c, i, first) => { $('run').style.setProperty('--c', HUE[c]); if (!first && set.chime) chime(i) });
   $('busy').hidden = false; $('after').hidden = true; $('clock').hidden = !set.num; $('names').hidden = true; label(); frame();
 }
 function start(pic) {
   audio(); let id = set.pic; if (id === '?') { const a = all().filter(p => p.id !== run?.pic); id = a[Math.floor(Math.random() * a.length)].id }
-  const total = set.secs * 1000; open({ pic: pic || id, total, end: Date.now() + total, mode: set.mode, order: shuffle(), pausedAt: null });
+  const total = set.secs * 1000; open({ pic: pic || id, total, end: Date.now() + total, mode: set.mode, colors: (COLORS[set.color] || COLORS.traffic)[1](), wheel: set.color === 'wheel', order: shuffle(), pausedAt: null });
   if (matchMedia('(pointer:coarse)').matches && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => { });
   awake();
 }
@@ -156,6 +180,8 @@ $('less').onclick = () => change({ secs: Math.max(15, set.secs - (set.secs <= 60
 $('more').onclick = () => change({ secs: Math.min(5400, set.secs + (set.secs < 60 ? 15 : set.secs < 120 ? 30 : 60)) });
 $('chips').onclick = e => { const b = e.target.closest('[data-min]'); if (b) change({ secs: b.dataset.min * 60 }) };
 $('mPie').onclick = () => change({ mode: 'pie' }); $('mTiles').onclick = () => change({ mode: 'tiles' });
+$('colors').onclick = e => { const b = e.target.closest('[data-color]'); if (b) change({ color: b.dataset.color }) };
+$('oChime').onclick = () => { audio(); change({ chime: !set.chime }); if (set.chime) chime(1) };
 $('oNum').onclick = () => change({ num: !set.num }); $('oTick').onclick = () => { audio(); change({ tick: !set.tick }); if (set.tick) click() };
 $('gallery').onclick = e => {
   const ed = e.target.closest('[data-edit]'), b = e.target.closest('[data-pic]');
