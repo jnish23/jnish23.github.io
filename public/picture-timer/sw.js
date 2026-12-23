@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone so it opens with no internet.
 // App files: the network first, so updates arrive by themselves. Sounds: the saved copy first; SND changes only when a sound does.
-const NAME = 'picture-timer-3', SND = 'picture-timer-snd-9143e788';
+const NAME = 'picture-timer-3', SND = 'picture-timer-snd-ad6187a8';
 const FILES = ['./', 'index.html', 'scenes.js', 'scenes2.js', 'sounds.js', 'app.js', 'font.woff2', 'awake.webm', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const SOUNDS = ["ambulance", "apple", "bamboo", "bells", "bicycle", "blueberry", "boat", "broccoli", "buns", "bus", "car", "cat", "corn", "cow", "crossing", "daruma", "digger", "dog", "dragon", "dragonboat", "duck", "elephant", "fast", "fire", "frog", "fuji", "garbage", "goat", "helicopter", "horse", "ice", "koi", "lake", "lanterns", "laugh", "lion", "mango", "monkey", "mountains", "neko", "night", "ocean", "onigiri", "ox", "pagoda", "panda", "penguin", "persimmon", "pig", "plane", "police", "popcorn", "rabbit", "ramen", "rat", "rooster", "snake", "steam", "sushi", "taiko", "tiger", "torii", "tram", "wall", "waterfall", "watermelon"].map(k => 'snd/' + k + '.mp3');
 const save = async (name, files) => { const c = await caches.open(name), have = (await c.keys()).length >= files.length; if (!have || name === NAME) await c.addAll(files.map(f => new Request(f, { cache: 'reload' }))) };
