@@ -1,9 +1,9 @@
 {
-const VERSION = '1797967662';
+const VERSION = '1798007416';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-const MINS = [1, 2, 3, 5, 10, 15, 20, 30], KEY = 'picture-timer';
+const PRESETS = [30, 60, 120, 180, 300, 600, 900, 1200, 1800], KEY = 'picture-timer';
 
 /* ---------- settings ---------- */
 const set = { secs: 300, pic: 'steam', mode: 'pie', num: true, tick: false, color: 'traffic', chime: true };
@@ -83,7 +83,7 @@ const demo = [12, 3, 21, 8, 15, 0, 19, 6, 24, 10, 17, 1, 14, 22, 5, 9, 18, 2, 11
 
 function drawSetup() {
   $('len').textContent = fmt(set.secs);
-  $('chips').innerHTML = MINS.map(m => `<button data-min="${m}" aria-pressed="${set.secs === m * 60}">${m} min</button>`).join('');
+  $('chips').innerHTML = PRESETS.map(s => `<button data-secs="${s}" aria-pressed="${set.secs === s}">${s < 60 ? s + ' sec' : s / 60 + ' min'}</button>`).join('');
   $('mPie').setAttribute('aria-pressed', set.mode === 'pie'); $('mTiles').setAttribute('aria-pressed', set.mode === 'tiles');
   $('oNum').setAttribute('aria-pressed', set.num); $('oTick').setAttribute('aria-pressed', set.tick);
   document.querySelectorAll('[data-pic]').forEach(b => b.setAttribute('aria-pressed', b.dataset.pic === set.pic));
@@ -114,11 +114,11 @@ async function readClip(file) {
 function play(p) {
   audio(); hush(); const g = ctx.createGain(); g.connect(out); live.push(g); const t = ctx.currentTime + .06;
   if (p.sound === 'own' && p.clip) { const f = unpack(p.clip), b = ctx.createBuffer(1, f.length, RATE), s = ctx.createBufferSource(); b.copyToChannel(f, 0); s.buffer = b; s.connect(g); s.start(t); return }
-  g.gain.value = SOUNDS.level[p.sound] ?? 1;
-  (SOUNDS.list[p.sound] || SOUNDS.list.bells)[1](SOUNDS.kit(ctx, g), t);
+  SOUNDS.load(ctx, p.sound).then(b => { if (!live.includes(g)) return; const s = ctx.createBufferSource(); s.buffer = b; s.connect(g); s.start() })
+    .catch(() => { if (live.includes(g)) [523, 659, 784].forEach((f, i) => SOUNDS.kit(ctx, g).bell(ctx.currentTime + .05 + i * .18, f)) });
 }
 const chime = i => { if (!ctx) return; const k = SOUNDS.kit(ctx, out), f = [523, 587, 659, 784, 880, 1047][i % 6], t = ctx.currentTime + .02; k.bell(t, f, .13, .8); k.bell(t + .13, f * 1.5, .13, 1) };
-const click = hi => { if (ctx) SOUNDS.kit(ctx, out).tone(ctx.currentTime + .01, .04, hi ? 1500 : 1100, .09, 'sine', .002, .03) };
+const click = hi => { if (ctx) SOUNDS.kit(ctx, out).tone(ctx.currentTime + .01, .04, hi ? 1500 : 1100, .09) };
 
 /* ---------- keep the screen on ---------- */
 let lock;
@@ -143,6 +143,7 @@ function start(pic) {
   audio(); let id = set.pic; if (id === '?') { const a = all().filter(p => p.id !== run?.pic); id = a[Math.floor(Math.random() * a.length)].id }
   const total = set.secs * 1000; open({ pic: pic || id, total, end: Date.now() + total, mode: set.mode, colors: (COLORS[set.color] || COLORS.traffic)[1](), wheel: set.color === 'wheel', order: shuffle(), pausedAt: null });
   if (matchMedia('(pointer:coarse)').matches && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => { });
+  const s = find(run.pic).sound; if (s !== 'own') SOUNDS.load(ctx, s).catch(() => { });
   awake();
 }
 const label = () => { $('pause').textContent = run.pausedAt != null ? 'Tap to carry on' : 'Hold to pause' };
@@ -176,9 +177,15 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 /* ---------- setup buttons ---------- */
 $('jump').onclick = e => { const b = e.target.closest('[data-jump]'); if (b) document.querySelectorAll('#gallery section')[b.dataset.jump].scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }) };
 const change = o => { Object.assign(set, o); keep(); drawSetup() };
-$('less').onclick = () => change({ secs: Math.max(15, set.secs - (set.secs <= 60 ? 15 : set.secs <= 120 ? 30 : 60)) });
-$('more').onclick = () => change({ secs: Math.min(5400, set.secs + (set.secs < 60 ? 15 : set.secs < 120 ? 30 : 60)) });
-$('chips').onclick = e => { const b = e.target.closest('[data-min]'); if (b) change({ secs: b.dataset.min * 60 }) };
+// Ten seconds a tap; keep holding to go faster
+const step = d => { const s = d > 0 ? Math.floor(set.secs / 10) * 10 + 10 : Math.ceil(set.secs / 10) * 10 - 10; change({ secs: Math.min(5400, Math.max(10, s)) }) };
+for (const [b, d] of [[$('less'), -1], [$('more'), 1]]) {
+  let t, iv, held; const off = () => { clearTimeout(t); clearInterval(iv) };
+  b.onpointerdown = () => { off(); held = false; t = setTimeout(() => { held = true; iv = setInterval(step, 80, d) }, 450) };
+  b.onpointerup = b.onpointerleave = b.onpointercancel = off; b.oncontextmenu = e => e.preventDefault();
+  b.onclick = e => { if (!held || e.detail === 0) step(d); held = false };
+}
+$('chips').onclick = e => { const b = e.target.closest('[data-secs]'); if (b) change({ secs: +b.dataset.secs }) };
 $('mPie').onclick = () => change({ mode: 'pie' }); $('mTiles').onclick = () => change({ mode: 'tiles' });
 $('colors').onclick = e => { const b = e.target.closest('[data-color]'); if (b) change({ color: b.dataset.color }) };
 $('oChime').onclick = () => { audio(); change({ chime: !set.chime }); if (set.chime) chime(1) };
@@ -199,7 +206,7 @@ function drawCrop() {
 }
 function openDlg(title, isNew) {
   $('dt').textContent = title; $('cropper').hidden = !isNew; $('del').hidden = isNew; $('del').textContent = 'Delete'; sure = false; $('name').value = cur.name; $('msg').textContent = ''; $('save').disabled = false;
-  sel.innerHTML = ['bells', 'laugh', ...Object.keys(SOUNDS.list).filter(k => k !== 'bells' && k !== 'laugh')].map(k => [k, SOUNDS.list[k]]).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('') + (cur.clip ? '<option value="own">My own audio</option>' : ''); sel.value = cur.sound; $('dlg').showModal();
+  sel.innerHTML = ['bells', 'laugh', ...Object.keys(SOUNDS.list).filter(k => k !== 'bells' && k !== 'laugh')].map(k => `<option value="${k}">${SOUNDS.list[k]}</option>`).join('') + (cur.clip ? '<option value="own">My own audio</option>' : ''); sel.value = cur.sound; $('dlg').showModal();
 }
 const edit = p => { cur = { ...p }; bmp = null; openDlg('Edit picture', false) };
 $('photo').onchange = async e => {
